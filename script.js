@@ -31,17 +31,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     switch (context) {
       case 'hero':
-        message = `Olá ${CLINIC_CONFIG.drName}! Acessei seu site e gostaria de agendar uma consulta odontológica. Gostaria de saber os horários disponíveis para atendimento em [São José dos Campos / São Paulo].`;
+        message = `Olá ${CLINIC_CONFIG.drName}! Acessei seu site e gostaria de agendar uma consulta odontológica. Gostaria de saber os horários disponíveis para atendimento em [São Lourenço / São José dos Campos / São Paulo].`;
         break;
 
       case 'servico': {
         const servico = btn.dataset.servico || 'procedimentos odontológicos';
-        message = `Olá ${CLINIC_CONFIG.drName}! Gostaria de saber mais informações sobre ${servico} e agendar uma avaliação. Tenho interesse no atendimento em [São José dos Campos / São Paulo]. Como podemos prosseguir?`;
+        message = `Olá ${CLINIC_CONFIG.drName}! Gostaria de saber mais informações sobre ${servico} e agendar uma avaliação. Tenho interesse no atendimento em [São Lourenço / São José dos Campos / São Paulo]. Como podemos prosseguir?`;
         break;
       }
 
       case 'cidade': {
-        const cidade = btn.dataset.cidade || 'São José dos Campos ou São Paulo';
+        const cidade = btn.dataset.cidade || 'São Lourenço, São José dos Campos ou São Paulo';
         message = `Olá ${CLINIC_CONFIG.drName}! Gostaria de agendar uma consulta na clínica de ${cidade}. Quais são os próximos horários disponíveis?`;
         break;
       }
@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'flutuante':
-        message = `Olá ${CLINIC_CONFIG.drName}! Acessei seu site e gostaria de tirar uma dúvida sobre agendamento e tratamentos em São José dos Campos / São Paulo.`;
+        message = `Olá ${CLINIC_CONFIG.drName}! Acessei seu site e gostaria de tirar uma dúvida sobre agendamento e tratamentos em São Lourenço, São José dos Campos ou São Paulo.`;
         break;
 
       default:
@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
       revealElements.forEach(el => el.classList.add('visible'));
     } else {
       // Adiciona leve escalonamento automático nos cards dos grids
-      const grids = document.querySelectorAll('.servicos-grid, .cidades-grid, .casos-grid, .depoimentos-grid, .faq-container');
+      const grids = document.querySelectorAll('.servicos-grid, .cidades-grid, .formacao-grid, .certificados-grid, .casos-grid, .depoimentos-grid, .faq-container');
       grids.forEach(grid => {
         const cards = grid.children;
         Array.from(cards).forEach((card, idx) => {
@@ -222,27 +222,37 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ══════════════ 8. Contagem Animada das Estatísticas do Hero ══════════════ */
   function animateCounter(el) {
+    if (el.dataset.animated === 'true') return;
+    el.dataset.animated = 'true';
+
     const target = parseInt(el.dataset.target, 10);
     const suffix = el.dataset.suffix || '';
 
-    if (prefersReducedMotion) {
+    if (prefersReducedMotion || isNaN(target)) {
       el.textContent = target + suffix;
       return;
     }
 
-    const duration = 1600;
-    const step = 16;
-    const increment = target / (duration / step);
-    let current = 0;
+    const duration = 1400;
+    const startTime = performance.now();
 
-    const timer = setInterval(() => {
-      current += increment;
-      if (current >= target) {
-        current = target;
-        clearInterval(timer);
+    function update(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // Ease-out cubic para desaceleração natural e elegante
+      const ease = 1 - Math.pow(1 - progress, 3);
+      const current = Math.floor(ease * target);
+
+      el.textContent = current + suffix;
+
+      if (progress < 1) {
+        requestAnimationFrame(update);
+      } else {
+        el.textContent = target + suffix;
       }
-      el.textContent = Math.floor(current) + suffix;
-    }, step);
+    }
+
+    requestAnimationFrame(update);
   }
 
   const counters = document.querySelectorAll('[data-target]');
@@ -250,6 +260,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (prefersReducedMotion) {
       counters.forEach(c => animateCounter(c));
     } else {
+      // Dispara suavemente logo na abertura para os contadores no Hero visível
+      setTimeout(() => {
+        counters.forEach(c => {
+          const rect = c.getBoundingClientRect();
+          if (rect.top < window.innerHeight && rect.bottom >= 0) {
+            animateCounter(c);
+          }
+        });
+      }, 450);
+
       const counterObs = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
@@ -257,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
             counterObs.unobserve(entry.target);
           }
         });
-      }, { threshold: 0.4 });
+      }, { threshold: 0.15 });
 
       counters.forEach(c => counterObs.observe(c));
     }
@@ -325,32 +345,98 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  /* ══════════════ 11. Lightbox para Casos Clínicos ══════════════ */
+  /* ══════════════ 11. Comparador Interativo Antes & Depois (Casos Clínicos) ══════════════ */
+  const baSliders = document.querySelectorAll('[data-ba-slider]');
+  baSliders.forEach(slider => {
+    const range = slider.querySelector('.ba-range');
+    if (!range) return;
+
+    const setPosition = (val) => {
+      slider.style.setProperty('--pos', `${val}%`);
+    };
+
+    // Atualização em tempo real conforme arrasta o cursor ou usa teclado
+    range.addEventListener('input', (e) => setPosition(e.target.value));
+    range.addEventListener('change', (e) => setPosition(e.target.value));
+
+    // Suporte a toque direto no container em mobile
+    let isDragging = false;
+    const updateFromPointer = (clientX) => {
+      const rect = slider.getBoundingClientRect();
+      const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+      const pct = Math.round((x / rect.width) * 100);
+      setPosition(pct);
+      range.value = pct;
+    };
+
+    slider.addEventListener('pointerdown', (e) => {
+      // Deixa o input range nativo lidar com o ponteiro se for o foco
+      if (e.target === range) return;
+      isDragging = true;
+      slider.setPointerCapture?.(e.pointerId);
+      updateFromPointer(e.clientX);
+    });
+
+    slider.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      updateFromPointer(e.clientX);
+    });
+
+    const stopDragging = (e) => {
+      if (isDragging) {
+        isDragging = false;
+        slider.releasePointerCapture?.(e.pointerId);
+      }
+    };
+
+    slider.addEventListener('pointerup', stopDragging);
+    slider.addEventListener('pointercancel', stopDragging);
+  });
+
+  /* ══════════════ 12. Lightbox para Certificados Oficiais e Casos ══════════════ */
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightbox-img');
   const lightboxClose = document.getElementById('lightbox-close');
 
   if (lightbox && lightboxImg) {
-    document.querySelectorAll('.caso-img-wrap img').forEach(img => {
-      img.style.cursor = 'zoom-in';
-      img.addEventListener('click', () => {
-        lightboxImg.src = img.src;
-        lightboxImg.alt = img.alt;
-        lightbox.classList.add('open');
-        document.body.style.overflow = 'hidden';
-      });
-    });
+    function openLightbox(src, alt) {
+      lightboxImg.src = src;
+      lightboxImg.alt = alt || 'Visualização em alta resolução';
+      lightbox.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
 
     function closeLightbox() {
       lightbox.classList.remove('open');
       document.body.style.overflow = '';
+      lightboxImg.src = '';
     }
+
+    // Zoom nos cards de Certificados Oficiais
+    document.querySelectorAll('[data-zoom-cert]').forEach(card => {
+      const certSrc = card.getAttribute('data-zoom-cert');
+      const certTitle = card.querySelector('.cert-title')?.textContent || 'Certificado Oficial';
+
+      card.addEventListener('click', () => openLightbox(certSrc, certTitle));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openLightbox(certSrc, certTitle);
+        }
+      });
+    });
+
+    // Zoom em fotos de casos clínicos convencionais (se houver)
+    document.querySelectorAll('.caso-img-wrap img').forEach(img => {
+      img.style.cursor = 'zoom-in';
+      img.addEventListener('click', () => openLightbox(img.src, img.alt));
+    });
 
     if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
     lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
   }
 
-  console.log('✨ Odonto Landing Page: Pronta para produção em SJC & SP.');
+  console.log('✨ Odonto Landing Page: Pronta para produção em São Lourenço, SJC & São Paulo.');
 });
 
